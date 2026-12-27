@@ -1,7 +1,7 @@
 import {readGeoid} from './geoid.mjs';
 import {assess,assessLive,classify,knownAt,marks,validate} from './health.mjs';
 import {systems,colors,HOUR,offset,gpsTime,fromWall,observer,prepare,coverage,positions,forecastPositions,parseMask,maskAt,
-  currentEphemerides,toeLimit,hourTicks,signalInfo,dop} from './core.mjs';
+  currentEphemerides,liveToeLimit,hourTicks,signalInfo,dop} from './core.mjs';
 
 const $=id=>document.getElementById(id);
 const svgNS='http://www.w3.org/2000/svg';
@@ -694,8 +694,9 @@ function install(data,metadata){
   const bounds=coverage(rows);
   bounds[1]=coverage(current)[1];
   if(!bounds.every(Number.isFinite)) throw Error('Invalid coverage');
+  const liveHealthFit={E:liveToeLimit.E,C:liveToeLimit.C-1,R:liveToeLimit.R};
   index=new Map(rows.map(s=>[s.prn,new Map(s.records.map(([epoch,originalFit],i)=>
-    [epoch,{originalFit,fit:s.prn[0]==='E'?toeLimit.E:s.prn[0]==='C'?toeLimit.C-1:originalFit,
+    [epoch,{originalFit,fit:liveHealthFit[s.prn[0]]??originalFit,
       messages:s.messages[i]}]))]));
   catalog=data;
   records=rows;

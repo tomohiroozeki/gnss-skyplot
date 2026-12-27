@@ -55,15 +55,17 @@ export function prepare(catalog) {
 }
 // b34 seleph/selgeph/selseph, including the 1 s margin where used.
 export const toeLimit={G:7201,R:1800,E:14400,C:21601,J:7201,S:360,I:7201};
+// Live visualization accepts GLONASS ephemerides up to one hour from toe.
+export const liveToeLimit={...toeLimit,R:3600};
 const maxPrn={G:32,R:27,E:36,C:63,J:10,S:58,I:14};
-export function currentEphemerides(records) {
+export function currentEphemerides(records,limits=liveToeLimit) {
   return records.map(s=>{
     const system=s.prn[0];
     const prn=Number(s.prn.slice(1));
     if(prn<(system==='S'?20:1) || prn>maxPrn[system])return {...s,records:[]};
     const selected=s.records.flatMap(([toe,fit,...rest],i)=>{
       if(system==='E' && !s.messages?.[i]?.some(m=>(m[0]&512)!==0))return [];
-      return [[toe,toeLimit[system],...rest]];
+      return [[toe,limits[system],...rest]];
     });
     return {...s,records:selected};
   });
