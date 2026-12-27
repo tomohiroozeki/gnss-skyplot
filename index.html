@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="観測地点の GNSS 衛星配置、仰角マスク、DOP を可視化">
+<title>GNSS Skyplot</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./status.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">◉</span><div><strong>GNSS Skyplot</strong><small data-ja="衛星配置ビューア" data-en="Satellite visibility viewer"></small></div></div>
+  <div class="top-actions"><button id="language" type="button">EN</button><button id="theme" type="button" aria-label="Theme">☼</button></div>
+</header>
+<main>
+  <div class="intro"><div><h1>GNSS Skyplot</h1><p data-ja="観測地点と日時を指定して、可視衛星と測位幾何を確認" data-en="Explore satellite visibility and positioning geometry for a location and time"></p></div><div class="range"><div id="age"></div><div id="range"></div></div></div>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <div class="workspace">
+    <aside aria-label="Settings">
+      <details class="panel settings" open>
+        <summary data-ja="観測地点" data-en="Observer location"></summary>
+        <div class="two"><label><span data-ja="緯度 (°)" data-en="Latitude (°)"></span><input id="lat" autocomplete="off" type="number" min="-90" max="90" step="any" value="35.6812"></label><label><span data-ja="経度 (°)" data-en="Longitude (°)"></span><input id="lon" autocomplete="off" type="number" min="-180" max="180" step="any" value="139.7671"></label></div>
+        <label><span data-ja="標高 (m)" data-en="Altitude (m)"></span><input id="height" autocomplete="off" type="number" min="-10000" max="100000000" step="any" value="0"></label>
+        <div class="two"><button id="mapOpen" data-ja="地図" data-en="Map"></button><button id="geo" disabled data-ja="現在地" data-en="My location"></button></div>
+      </details>
+      <details class="panel settings" open>
+        <summary data-ja="日時・再生" data-en="Time & playback"></summary>
+        <div class="time-field"><input id="when" type="datetime-local" step="1" aria-label="Observation date and time"><select id="zone" aria-label="Time scale"><option>JST</option><option>UTC</option><option>GPST</option></select></div>
+        <div class="time-controls playback-controls"><button id="play" data-ja="再生" data-en="Play"></button><button id="now" data-ja="現在時刻" data-en="Now"></button><select id="speed" aria-label="Playback speed"><option value="60">60×</option><option value="600" selected>600×</option><option value="3600">3600×</option></select></div>
+        <input id="slider" type="range" aria-label="Time slider" step="1000">
+        <small id="week"></small>
+      </details>
+      <details class="panel settings" open>
+        <summary data-ja="仰角マスク" data-en="Elevation mask"></summary>
+        <div class="two">
+          <select id="maskMode" aria-label="Mask mode"><option value="uniform" data-ja="一律" data-en="Uniform"></option><option value="sectors" data-ja="方位角5°別" data-en="5° azimuth sectors"></option><option value="custom" data-ja="方位角別 CSV" data-en="Azimuth CSV"></option></select>
+          <label><span data-ja="基本の仰角 (°)" data-en="Base elevation (°)"></span><input id="fixed" type="number" value="10" min="0" max="90" step="1"></label>
+        </div>
+        <button type="button" id="sectorOpen" aria-haspopup="dialog" aria-controls="sectorDialog" hidden data-ja="区間ごとの仰角を編集" data-en="Edit azimuth sectors"></button>
+        <div id="csvOptions" hidden><input id="csv" type="file" accept=".csv,text/csv" aria-label="Elevation CSV"><select id="interpolate" aria-label="Interpolation"><option value="linear" data-ja="線形補間" data-en="Linear"></option><option value="step" data-ja="区間内一定" data-en="Step"></option></select><div class="two"><button id="csvClear" data-ja="解除" data-en="Clear"></button><a class="button" href="./sample-mask.csv" download data-ja="サンプル" data-en="Sample"></a></div><small id="csvStatus" role="status"></small></div>
+        <label class="check"><input id="blocked" type="checkbox"><span data-ja="遮蔽衛星を半透明で表示" data-en="Dim masked satellites"></span></label>
+      </details>
+    </aside>
+    <section class="panel plot-panel">
+      <div class="panel-head"><div><h2 data-ja="スカイプロット" data-en="Skyplot"></h2><small id="observerCaption"></small></div><span class="tag" data-ja="Nアップ · 方位角 / 仰角" data-en="NORTH UP · AZ / EL"></span></div>
+      <div class="sky-wrap"><svg id="sky" viewBox="0 0 640 580" role="group" aria-label="Skyplot"></svg><div id="plotMessage" hidden></div></div>
+      <div id="legend" class="legend"></div>
+      <div class="plot-foot"><span><i class="mask-key"></i><span data-ja="遮蔽領域" data-en="Masked Area"></span></span><span data-ja="衛星を選択して詳細を表示" data-en="Select a satellite for details"></span></div>
+    </section>
+    <aside aria-label="Results and filters">
+      <section class="panel settings">
+        <div class="panel-head compact"><div class="sv-title">
+          <h2 data-ja="可視衛星数" data-en="Visible satellites"></h2>
+          <button type="button" id="svHelp" aria-label="可視衛星数の集計条件" aria-controls="svHint" aria-expanded="false">※</button>
+          <div id="svHint" hidden></div>
+        </div><span class="tag" data-ja="マスク適用後" data-en="AFTER MASK"></span></div>
+        <div class="count" id="count">—</div>
+        <label class="check"><input id="healthCheck" type="checkbox" checked><span data-ja="Healthチェック" data-en="Health check"></span></label>
+        <small id="healthOff" hidden data-ja="衛星数・DOP・時系列はHealthによる除外なし。" data-en="Satellite counts, DOP, and timelines are calculated without Health filtering."></small>
+        <small data-ja="! 異常　? 不明　◷ 期限切れ　≠ 不一致" data-en="! Unhealthy   ? Unknown   ◷ Stale   ≠ Conflict"></small>
+        <div id="systemRows"></div>
+      </section>
+      <section class="panel settings">
+        <div class="panel-head compact"><h2 data-ja="測位精度指標" data-en="Geometry / DOP"></h2></div>
+        <div class="dop-grid" id="metrics"></div><small id="dopNote"></small>
+      </section>
+      <details class="panel settings">
+        <summary data-ja="衛星・信号・周波数フィルター" data-en="Satellite, signal & band filters"></summary>
+        <small data-ja="公開仕様から確認できた搭載信号で選択" data-en="Filters use documented signal capabilities"></small>
+        <div class="two"><select id="logic" aria-label="Signal logic"><option>OR</option><option>AND</option></select><select id="bandCount" aria-label="Minimum bands"><option value="0" data-ja="周波数数：指定なし" data-en="Any band count"></option><option value="2" data-ja="2周波以上" data-en="At least 2 bands"></option><option value="3" data-ja="3周波以上" data-en="At least 3 bands"></option></select></div>
+        <label><span data-ja="周波数帯" data-en="Frequency band"></span><select id="band" aria-label="Frequency band"><option value="" data-ja="全帯域" data-en="All bands"></option><option value="L1/E1">L1 / E1 / B1 / G1</option><option value="L2">L2 / G2</option><option value="L5/E5a">L5 / E5a</option><option value="E5b">E5b / B2</option><option value="L6/E6">L6 / E6 / B3</option><option>S</option></select></label>
+        <details class="prn-filter">
+          <summary data-ja="衛星を選択（PRN）" data-en="Select satellites (PRN)"></summary>
+          <label><span data-ja="衛星を検索" data-en="Find a satellite"></span><input id="prnSearch" type="search" autocomplete="off" placeholder="G01 / Galileo"></label>
+          <div class="two">
+            <button id="prnAll" data-ja="全衛星を選択" data-en="Select all"></button>
+            <button id="prnNone" data-ja="選択を解除" data-en="Clear all"></button>
+          </div>
+          <small id="prnCount" aria-live="polite"></small>
+          <div id="prnRows" class="prn-list"></div>
+        </details>
+        <div id="signalRows"></div>
+      </details>
+    </aside>
+  </div>
+  <section class="panel timeline">
+    <div class="panel-head"><div><h2 data-ja="衛星数・DOP の時系列" data-en="Visibility & DOP timeline"></h2><small id="seriesNote"></small></div><div class="time-controls"><select id="period" aria-label="Time interval"><option value="6">6 h</option><option value="12" selected>12 h</option><option value="24">24 h</option><option value="48">48 h</option><option value="custom" data-ja="期間指定" data-en="Custom"></option></select><select id="seriesMetric" aria-label="Timeline metric"><option value="count" data-ja="可視衛星数" data-en="Visible satellites"></option><option>GDOP</option><option>PDOP</option><option>HDOP</option><option>VDOP</option><option>TDOP</option></select></div></div>
+    <div id="seriesRange" class="series-range" hidden><label><span data-ja="開始日時" data-en="Start"></span><input id="seriesStart" type="datetime-local"></label><label><span data-ja="終了日時" data-en="End"></span><input id="seriesEnd" type="datetime-local"></label></div>
+    <svg id="series" role="img" aria-label="Visibility timeline" aria-describedby="forecastNote"></svg>
+    <small id="forecastNote" hidden></small>
+  </section>
+  <footer><details><summary data-ja="データの出典" data-en="Data sources"></summary><div><a href="https://igs.bkg.bund.de/root_ftp/NTRIP/BRDC/" target="_blank" rel="noopener">BKG NAV</a><a href="https://igs.org/mgex/metadata/" target="_blank" rel="noopener">IGS metadata</a><a href="https://igs.org/wp-content/uploads/2020/09/IGS-Data-and-Product-Disclaimer-and-Terms-of-Use-200805.pdf" target="_blank" rel="noopener" data-ja="IGSデータ利用条件" data-en="IGS data terms"></a><a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noopener">Natural Earth</a><a href="./NOTICE.md">NOTICE</a></div></details></footer>
+</main>
+<dialog id="sectorDialog" aria-labelledby="sectorTitle">
+  <form id="sectorForm">
+    <div class="panel-head"><h2 id="sectorTitle" data-ja="方位角5°ごとの仰角マスク" data-en="Elevation mask by 5° azimuth sector"></h2><button class="close" type="button" aria-label="Close">×</button></div>
+    <p class="sector-hint" data-ja="空欄の区間には基本の仰角を使います。" data-en="Blank sectors use the base elevation."></p>
+    <div id="sectorRows" class="sector-list"></div>
+    <div class="sector-actions">
+      <button type="button" class="close" data-ja="キャンセル" data-en="Cancel"></button>
+      <button type="submit" data-ja="適用" data-en="Apply"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="mapDialog">
+  <div class="panel-head"><h2 data-ja="観測地点を選択" data-en="Choose observer location"></h2><button class="close" aria-label="Close">×</button></div>
+  <div class="map-tools">
+    <button id="mapOut" aria-label="Zoom out">−</button><button id="mapIn" aria-label="Zoom in">+</button>
+    <button id="mapWorld" data-ja="全体表示" data-en="World view"></button>
+    <select id="mapLayer" aria-label="Map source"><option value="world" data-ja="世界地図" data-en="World map"></option><option value="gsi" data-ja="地理院地図（日本）" data-en="GSI street map (Japan)"></option></select>
+    <select id="mapCity" aria-label="City">
+      <option value="" data-ja="都市に移動" data-en="Go to city"></option>
+      <option value="35.6812,139.7671" data-ja="東京" data-en="Tokyo"></option>
+      <option value="34.7025,135.4959" data-ja="大阪" data-en="Osaka"></option>
+      <option value="43.0639,141.3544" data-ja="札幌" data-en="Sapporo"></option>
+      <option value="33.5898,130.4206" data-ja="福岡" data-en="Fukuoka"></option>
+      <option value="26.2124,127.6809" data-ja="那覇" data-en="Naha"></option>
+    </select>
+  </div>
+  <svg id="map" viewBox="0 0 720 360" aria-label="World map"></svg>
+  <small id="gsiNote" hidden><span data-ja="表示範囲の地図タイルを国土地理院から取得します。" data-en="Map tiles for the viewed area are loaded from GSI."></span> <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" data-ja="地図出典" data-en="Map attribution"></a></small>
+  <small id="mapStatus" role="status"></small>
+  <small data-ja="ドラッグで移動、＋／−で拡大縮小。地図をタップしてピンを置き、座標を確認してください。" data-en="Drag to pan and use +/− to zoom. Tap the map to place a pin and review its coordinates."></small>
+  <div class="map-actions">
+    <output id="mapCoords"></output>
+    <button id="mapApply" data-ja="この地点を適用" data-en="Use this location"></button>
+  </div>
+</dialog>
+<dialog id="detailDialog"><div class="panel-head"><h2 id="satTitle"></h2><button class="close" aria-label="Close">×</button></div><div id="detail"></div></dialog>
+</body>
+</html>

@@ -1,0 +1,3 @@
+EGM96 15-minute geoid grid: National Geospatial-Intelligence Agency (NGA).
+GTX distribution: OSGeo PROJ datum grids. Public domain.
+https://github.com/OSGeo/proj-datumgrid#worldwide-egm96-geoid-model

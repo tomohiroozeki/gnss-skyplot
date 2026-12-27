@@ -1,0 +1,8 @@
+#age{color:var(--text);margin-bottom:4px}
+#maskMode{align-self:end}
+footer summary{cursor:pointer}
+.sv-title{display:flex;align-items:center;position:relative}
+#svHelp{font-size:14px;color:var(--accent);background:none;border:0;min-height:36px;width:36px;padding:0}
+#svHelp:focus-visible{outline:2px solid var(--focus)}
+#svHint{position:absolute;z-index:5;left:0;top:100%;width:min(202px,70vw);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--inset);color:var(--text);font-size:.86rem;line-height:1.65;box-shadow:var(--shadow)}
+@media(pointer:coarse){#svHelp{width:44px;min-height:44px}}
