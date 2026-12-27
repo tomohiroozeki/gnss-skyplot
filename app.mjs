@@ -495,7 +495,10 @@ $('play').addEventListener('click',()=>{
   },220);
 });
 $('fixed').addEventListener('change',roundBaseElevation);
-for(const id of configuration) $(id).addEventListener('change',()=>{persist();render();});
+for(const id of configuration) $(id).addEventListener('change',()=>{
+  persist();
+  render(id!=='healthCheck');
+});
 $('maskMode').addEventListener('change',()=>{
   if($('maskMode').value==='sectors')openSectorDialog();
 });
