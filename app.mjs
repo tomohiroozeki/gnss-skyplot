@@ -278,7 +278,7 @@ function detail(s){
     /BDS-.*I$|IRS-.*I$/.test(s.meta.block??'')?'IGSO':
     /^QZS-.*I$/.test(s.meta.block??'')?'QZO':
     ['GPS','Galileo','GLONASS'].includes(s.system)||/^BDS-.*M/.test(s.meta.block??'')?'MEO':null;
-  const signalText=s.signals.map(k=>k+' · '+(k.startsWith('GLONASS')&&s.channel!==null?(signalInfo[k]+s.channel*(k.includes('L1')?0.5625:0.4375)).toFixed(4):signalInfo[k])+' MHz'+(k.startsWith('GLONASS')&&s.channel===null?t('（基準）',' (base)'):'')).join(' / ');
+  const signalText=s.signals.map(signal=>signal.slice(signal.indexOf(' ')+1)).join(' / ');
   const reason=s.check.status==='stale'?t('期限切れ','Expired'):
     s.check.status==='conflict'?t('情報が一致しません','Conflicting records'):
     !live?t('指定時刻の情報なし','No data for this time'):
@@ -286,13 +286,13 @@ function detail(s){
     s.messages.length?t('この信号・衛星の判定は未対応','Unsupported signal or satellite'):t('未取得','Not received');
   const fields=[
     [t('システム','System'),s.system],[t('PRN / 識別子','PRN / identifier'),s.label],['SVN',s.meta.svn],
-    ['NORAD ID',s.meta.norad],['Block',s.meta.block],[t('メーカー','Manufacturer'),null],
+    ['NORAD ID',s.meta.norad],['Block',s.meta.block],
     [t('打ち上げ日','Launch date'),launched],[t('打ち上げ後の年数','Years since launch'),years],
     ['Health',s.confirmed?(s.usable?t('正常','Healthy'):t('異常','Unhealthy')):t('Health情報なし','No health information')+' · '+reason],
     [t('信号別・衛星別','Signal / SV'),Object.entries(s.check.fields).map(([k,v])=>k+' '+v).join(' / ')],
     [t('放送 Health (生値)','Broadcast health (raw)'),s.messages.map(([src,v])=>(src===517?'I/NAV ':src===258?'F/NAV ':'')+v).join(' / ')],
     [t('搭載信号','Signal capabilities'),signalText],
-    [t('原子時計','Atomic clock'),null],[t('軌道種別','Orbit class'),orbit],
+    [t('軌道種別','Orbit class'),orbit],
     [t('方位角','Azimuth'),s.az.toFixed(2)+'°'],[t('仰角','Elevation'),s.el.toFixed(2)+'°'],
     [t('距離','Range'),s.range.toFixed(1)+' km'],[t('軌道元期','Orbit epoch'),new Date(s.epoch).toISOString().slice(0,19)+' UTC'],
     [t('出典','Sources'),'BKG BCEP08BKG0 · RINEX 3.05 / IGS SINEX']

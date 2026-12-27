@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      static_only:
+        description: Publish static changes with the current public NAV
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -23,11 +28,19 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: refs/heads/main
           persist-credentials: false
       - name: Fetch, validate and stage
         id: stage
         working-directory: .github
-        run: python3 -B -m pages.build --source .. --out "$RUNNER_TEMP/site" --github-output "$GITHUB_OUTPUT"
+        env:
+          STATIC_ONLY: ${{ inputs.static_only }}
+        run: |
+          args=(--source .. --out "$RUNNER_TEMP/site" --github-output "$GITHUB_OUTPUT")
+          if [[ "$STATIC_ONLY" == true ]]; then
+            args+=(--static-only)
+          fi
+          python3 -B -m pages.build "${args[@]}"
       - name: Upload the audited site
         if: steps.stage.outputs.sha256 != ''
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

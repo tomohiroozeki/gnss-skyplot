@@ -6,8 +6,8 @@
 <meta name="description" content="観測地点の GNSS 衛星配置、仰角マスク、DOP を可視化">
 <title>GNSS Skyplot</title>
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./status.css">
-<script type="module" src="./app.mjs"></script>
+<link rel="stylesheet" href="./status.css?v=2">
+<script type="module" src="./app.mjs?v=2"></script>
 </head>
 <body>
 <header class="top">
@@ -18,7 +18,7 @@
   <div class="intro"><div><h1>GNSS Skyplot</h1><p data-ja="観測地点と日時を指定して、可視衛星と測位幾何を確認" data-en="Explore satellite visibility and positioning geometry for a location and time"></p></div><div class="range"><div id="age"></div><div id="range"></div></div></div>
   <p id="notice" class="notice" role="status" hidden></p>
   <div class="workspace">
-    <aside aria-label="Settings">
+    <aside class="observer-settings" aria-label="Settings">
       <details class="panel settings" open>
         <summary data-ja="観測地点" data-en="Observer location"></summary>
         <div class="two"><label><span data-ja="緯度 (°)" data-en="Latitude (°)"></span><input id="lat" autocomplete="off" type="number" min="-90" max="90" step="any" value="35.6812"></label><label><span data-ja="経度 (°)" data-en="Longitude (°)"></span><input id="lon" autocomplete="off" type="number" min="-180" max="180" step="any" value="139.7671"></label></div>
@@ -49,8 +49,8 @@
       <div id="legend" class="legend"></div>
       <div class="plot-foot"><span><i class="mask-key"></i><span data-ja="遮蔽領域" data-en="Masked Area"></span></span><span data-ja="衛星を選択して詳細を表示" data-en="Select a satellite for details"></span></div>
     </section>
-    <aside aria-label="Results and filters">
-      <section class="panel settings">
+    <aside class="results" aria-label="Results and filters">
+      <section class="panel settings visibility-panel">
         <div class="panel-head compact"><div class="sv-title">
           <h2 data-ja="可視衛星数" data-en="Visible satellites"></h2>
           <button type="button" id="svHelp" aria-label="可視衛星数の集計条件" aria-controls="svHint" aria-expanded="false">※</button>
@@ -62,11 +62,11 @@
         <small data-ja="! 異常　? 不明　◷ 期限切れ　≠ 不一致" data-en="! Unhealthy   ? Unknown   ◷ Stale   ≠ Conflict"></small>
         <div id="systemRows"></div>
       </section>
-      <section class="panel settings">
+      <section class="panel settings dop-panel">
         <div class="panel-head compact"><h2 data-ja="測位精度指標" data-en="Geometry / DOP"></h2></div>
         <div class="dop-grid" id="metrics"></div><small id="dopNote"></small>
       </section>
-      <details class="panel settings">
+      <details class="panel settings signal-settings">
         <summary data-ja="衛星・信号・周波数フィルター" data-en="Satellite, signal & band filters"></summary>
         <small data-ja="公開仕様から確認できた搭載信号で選択" data-en="Filters use documented signal capabilities"></small>
         <div class="two"><select id="logic" aria-label="Signal logic"><option>OR</option><option>AND</option></select><select id="bandCount" aria-label="Minimum bands"><option value="0" data-ja="周波数数：指定なし" data-en="Any band count"></option><option value="2" data-ja="2周波以上" data-en="At least 2 bands"></option><option value="3" data-ja="3周波以上" data-en="At least 3 bands"></option></select></div>

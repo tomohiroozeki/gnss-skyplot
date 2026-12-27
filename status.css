@@ -6,3 +6,82 @@ footer summary{cursor:pointer}
 #svHelp:focus-visible{outline:2px solid var(--focus)}
 #svHint{position:absolute;z-index:5;left:0;top:100%;width:min(202px,70vw);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--inset);color:var(--text);font-size:.86rem;line-height:1.65;box-shadow:var(--shadow)}
 @media(pointer:coarse){#svHelp{width:44px;min-height:44px}}
+
+@media (max-width: 650px) {
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 10px 16px;
+    reading-flow: flex-visual;
+  }
+
+  .intro { margin-bottom: 0; }
+  .workspace,
+  .workspace > .results { display: contents; }
+
+  .plot-panel { order: 1; }
+  .visibility-panel { order: 2; }
+  .dop-panel { order: 3; }
+  .timeline { order: 4; margin-top: 0; }
+  .observer-settings { order: 5; min-width: 0; }
+  .signal-settings { order: 6; }
+  footer { order: 7; }
+
+  .sky-wrap { padding-inline: 0; }
+  #sky .compass,
+  #sky .grid-text { font-size: 18px; }
+  #sky .compass.cardinal { font-size: 22px; }
+  #sky .mark text { font-size: 18px; }
+  #sky .mark circle[fill="transparent"] { r: 20px; }
+  .legend { gap: 0 10px; padding: 3px 8px; }
+  .legend button { min-height: 44px; font-size: .875rem; }
+
+  .visibility-panel,
+  .dop-panel { display: grid; gap: 6px; }
+  .visibility-panel > *,
+  .dop-panel > * { margin-top: 0; }
+  .visibility-panel .count { font-size: 2.1rem; }
+  #systemRows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+  }
+  #systemRows .system-row {
+    gap: 4px;
+    min-height: 44px;
+    padding-inline: 6px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--inset);
+  }
+  #systemRows label {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    gap: 5px;
+    cursor: pointer;
+  }
+  #systemRows input { flex: none; }
+  #systemRows output { min-width: 2ch; text-align: right; }
+  .visibility-panel > .check { min-height: 44px; cursor: pointer; }
+  .dop-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .metric { padding-inline: 2px; }
+
+  .timeline .panel-head { align-items: stretch; flex-direction: column; }
+  .timeline .time-controls > * { min-width: 0; }
+  .series-range label { flex-wrap: wrap; }
+  .series-range input { max-width: 100%; }
+  .settings summary { padding-block: 12px; min-height: 44px; }
+  .settings input:not([type="checkbox"]),
+  .settings select,
+  .settings button:not(#svHelp),
+  .timeline select,
+  .top-actions button,
+  dialog button,
+  dialog select { min-height: 44px; }
+  input[type="number"],
+  input[type="datetime-local"],
+  input[type="search"] { font-size: 1rem; }
+  footer div { flex-wrap: wrap; }
+}

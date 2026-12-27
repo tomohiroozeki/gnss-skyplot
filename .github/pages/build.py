@@ -27,16 +27,22 @@ def published_snapshot():
         data = response.read(1000000)
     if len(data) >= 1000000:
         raise ValueError("current Pages snapshot exceeds the export limit")
-    current = json.loads(data)
+    return data
+
+
+def stage(source, destination, published, new=None):
+    current = json.loads(published)
     public_bytes(current)
-    return current
-
-
-def stage(source, destination, new, current):
-    data = public_bytes(new)
-    if not is_newer(new, current):
-        print("BKG generation already deployed")
-        return None
+    if new is None:
+        data = published
+        selected = current
+        print("Publishing static changes with the current public NAV")
+    else:
+        data = public_bytes(new)
+        if not is_newer(new, current):
+            print("BKG generation already deployed")
+            return None
+        selected = new
 
     for name in STATIC:
         path = source / name
@@ -46,7 +52,7 @@ def stage(source, destination, new, current):
     for name in STATIC:
         shutil.copyfile(source / name, destination / name)
     (destination / "latest.json").write_bytes(data)
-    print(f"Staged NAV generation {new['updated']} with {len(new['satellites'])} PRNs")
+    print(f"Staged NAV generation {selected['updated']} with {len(selected['satellites'])} PRNs")
     return hashlib.sha256(data).hexdigest()
 
 
@@ -55,11 +61,11 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--github-output", type=Path, required=True)
+    parser.add_argument("--static-only", action="store_true")
     args = parser.parse_args()
-    current = published_snapshot()
-    data = download()
-    new = snapshot(data, clock())
-    digest = stage(args.source, args.out, new, current)
+    published = published_snapshot()
+    new = None if args.static_only else snapshot(download(), clock())
+    digest = stage(args.source, args.out, published, new)
     if digest:
         with args.github_output.open("a", encoding="utf-8") as output:
             output.write(f"sha256={digest}\n")
