@@ -1,5 +1,5 @@
 import {readGeoid} from './geoid.mjs';
-import {assess,assessLive,classify,forecastHealth,knownAt,marks,validate} from './health.mjs';
+import {assess,assessLive,classify,knownAt,marks,validate} from './health.mjs';
 import {systems,colors,HOUR,offset,gpsTime,fromWall,observer,prepare,coverage,positions,forecastPositions,parseMask,maskAt,
   currentEphemerides,toeLimit,hourTicks,signalInfo,dop} from './core.mjs';
 
@@ -33,7 +33,7 @@ let now=Date.now(), time=Math.floor(now/1000)*1000, min=0,max=0,catalog,records=
 
 let dataIssue='', geoidHeight, geoidFailed=false;
 let live=true, loading=false, connection='loading', index=new Map();
-let predictionRows=[],currentRows=[];
+let currentRows=[];
 const cacheKey='skyplot-v2:'+new URL('./latest.json',import.meta.url).pathname;
 const t=(ja,en)=>lang==='ja'?ja:en;
 document.documentElement.dataset.theme=stored.theme==='light'?'light':'dark';
@@ -107,11 +107,11 @@ function options() {
     band:$('band').value,bandCount:Number($('bandCount').value),
     all:$('logic').value==='AND'};
 }
-function calculate(ms,opt,history=false,forecast=null) {
-  const useCurrent=history?ms>=catalog.fetched:live;
-  const archived=history && !useCurrent;
+function calculate(ms,opt,timeline=false,forecast=false) {
+  const useCurrent=timeline?ms>=catalog.fetched:live;
+  const archived=timeline && !useCurrent;
   const source=useCurrent?currentRows:archived?knownAt(records,ms):records;
-  const sats=forecast?forecastPositions(forecast,ms,opt.observer):
+  const sats=forecast?forecastPositions(records,ms,opt.observer):
     positions(source,ms,opt.observer);
   const above=sats.filter(s=>{
     if(!enabled.has(s.system)||excludedPrns.has(s.prn)||s.el<0) return false;
@@ -123,18 +123,16 @@ function calculate(ms,opt,history=false,forecast=null) {
     return opt.all?matches.every(Boolean):matches.some(Boolean);
   });
   const visible=above.filter(s=>s.el>=maskAt(s.az,opt.points,opt.fixed,opt.blend));
+  if(timeline)return {hasData:sats.length>0,usable:visible,d:dop(visible)};
+
   const current=Date.now();
   for(const s of above){
     const entries=index.get(s.prn), entry=entries.get(s.epoch);
     s.messages=entry.messages;
-    if(forecast){
-      s.check={...entry.forecast};
-    }else if(useCurrent){
-      ({check:s.check,messages:s.messages}=assessLive(s.prn,entries,s.epoch,catalog,history?ms:current));
+    if(useCurrent){
+      ({check:s.check,messages:s.messages}=assessLive(s.prn,entries,s.epoch,catalog,current));
     }else{
-      const messages=archived?s.messages.filter(m=>m[2]<=ms):s.messages;
-      s.check=assess(s.prn,messages,s.epoch,entry.originalFit,
-        archived?{fetched:0,expires:catalog.expires}:catalog,archived?ms:current,archived);
+      s.check=assess(s.prn,s.messages,s.epoch,entry.originalFit,catalog,current,false);
     }
     classify(s,selected,opt.all,opt.band,opt.bandCount,signalInfo,bands);
   }
@@ -303,7 +301,7 @@ function detail(s){
   if(!$('detailDialog').open)$('detailDialog').showModal();
 }
 
-function graph(result,opt) {
+function graph(opt) {
   const plot=$('series'), width=Math.max(280,plot.clientWidth),height=170;
   plot.setAttribute('viewBox',`0 0 ${width} ${height}`);
   plot.replaceChildren();
@@ -314,14 +312,12 @@ function graph(result,opt) {
   const requestedEnd=custom?fromWall($('seriesEnd').value,zone):time+half;
   const start=Math.max(min,requestedStart),end=requestedEnd,metric=$('seriesMetric').value;
   const now=Date.now();
-  const checkHealth=$('healthCheck').checked;
   const forecastNote=$('forecastNote');
-  forecastNote.hidden=!(start<end && end>now);
-  forecastNote.textContent=checkHealth
-    ?t('破線は最後に確認したHealthに基づく予測です。','Dashed lines are forecasts using last known health.')
-    :t('破線はHealthによる除外なしの予測です。','Dashed lines are forecasts without Health filtering.');
-  forecastNote.textContent+=' '+t('放送暦の長時間の外挿は、実際の利用可否や精度を保証しません。',
-    'Long extrapolations of broadcast orbits do not guarantee availability or accuracy.');
+  forecastNote.hidden=!(start<end);
+  forecastNote.textContent=t('時系列はHealthによる除外なしで集計します。',
+    'The timeline includes satellites regardless of Health.');
+  if(end>now)forecastNote.textContent+=' '+t('破線は放送暦を外挿した予測です。実際の利用可否や精度は保証しません。',
+    'Dashed lines extrapolate broadcast orbits and do not guarantee availability or accuracy.');
   $('seriesNote').textContent=start<end?`${format(start)} – ${format(end)} ${$('zone').value}`:'—';
   if(!(start<end)){
     plot.append(make('text',{x:width/2,y:75,class:'grid-text','text-anchor':'middle'},t('計算範囲内の期間を指定してください','Choose a period within the coverage window')));
@@ -329,9 +325,8 @@ function graph(result,opt) {
   }
   const count=72;
   const valueAt=(at,future)=>{
-    const r=calculate(at,opt,true,future?(checkHealth?predictionRows:records):null);
-    const hasValue=checkHealth?r.confirmed.length:r.hasData;
-    return !hasValue?null:metric==='count'?r.usable.length:r.d[metric]??null;
+    const r=calculate(at,opt,true,future);
+    return !r.hasData?null:metric==='count'?r.usable.length:r.d[metric]??null;
   };
   const history=[],forecast=[];
   for(let i=0;i<=count;i++){
@@ -460,7 +455,7 @@ function render(rechart=true){
   drawPlot(result,opt);
   if(rechart){
     clearTimeout(graphTimer);
-    graphTimer=setTimeout(()=>graph(result,opt),90);
+    graphTimer=setTimeout(()=>graph(opt),90);
   }
 }
 function changeTime(ms,rechart=true){
@@ -678,7 +673,7 @@ $('mapApply').addEventListener('click',()=>{
   setLocation(...unproject(mapPoint),Number($('height').value)||0);
   mapDialog.close();
 });
-new ResizeObserver(()=>{if(catalog)graph(null,options());}).observe($('series'));
+new ResizeObserver(()=>{if(catalog)graph(options());}).observe($('series'));
 syncTime();localize();
 const geoidReady=fetch('./egm96_15.gtx').then(async response=>{
   if(!response.ok)throw Error(response.status);
@@ -699,11 +694,6 @@ function install(data,metadata){
   index=new Map(rows.map(s=>[s.prn,new Map(s.records.map(([epoch,originalFit],i)=>
     [epoch,{originalFit,fit:s.prn[0]==='E'?toeLimit.E:s.prn[0]==='C'?toeLimit.C-1:originalFit,
       messages:s.messages[i]}]))]));
-  predictionRows=rows.filter(s=>{
-    const check=forecastHealth(s);
-    index.get(s.prn).get(s.records.at(-1)[0]).forecast=check;
-    return check.status==='healthy';
-  });
   catalog=data;
   records=rows;
   currentRows=current;
