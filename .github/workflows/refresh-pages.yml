@@ -1,0 +1,68 @@
+name: Refresh broadcast ephemerides
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gnss-skyplot-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.stage.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Fetch, validate and stage
+        id: stage
+        working-directory: .github
+        run: python3 -B -m pages.build --source .. --out "$RUNNER_TEMP/site" --github-output "$GITHUB_OUTPUT"
+      - name: Upload the audited site
+        if: steps.stage.outputs.sha256 != ''
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.sha256 != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Verify published JSON anonymously
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 10 \
+              -H 'Cache-Control: no-cache' \
+              "https://tomohiroozeki.github.io/gnss-skyplot/latest.json?verify=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt" \
+              -o "$RUNNER_TEMP/live.json" &&
+              echo "$EXPECTED_SHA256  $RUNNER_TEMP/live.json" | sha256sum --check --status; then
+              echo "Public NAV matches the validated artifact"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public NAV verification timed out"
+          exit 1
