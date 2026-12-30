@@ -80,6 +80,10 @@ def clock():
     return int(time.time() * 1000)
 
 
+class BkgDownloadUnavailable(Exception):
+    """BKG NAV remained unavailable after all download attempts."""
+
+
 def download():
     attempts = 3
     for attempt in range(1, attempts + 1):
@@ -101,7 +105,7 @@ def download():
                     raise
                 reason = type(cause).__name__
             if attempt == attempts:
-                raise
+                raise BkgDownloadUnavailable(f"{reason} after {attempts} attempts") from exc
             delay = 2 ** attempt
             print(f"BKG NAV {reason}, retrying in {delay}s", flush=True)
             time.sleep(delay)

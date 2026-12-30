@@ -7,7 +7,9 @@ import shutil
 import urllib.request
 from uuid import uuid4
 
-from .nav_snapshot import clock, download, is_newer, public_bytes, snapshot
+from .nav_snapshot import (
+    BkgDownloadUnavailable, clock, download, is_newer, public_bytes, snapshot,
+)
 
 PUBLIC_JSON = "https://tomohiroozeki.github.io/gnss-skyplot/latest.json"
 STATIC = (
@@ -64,7 +66,14 @@ def main():
     parser.add_argument("--static-only", action="store_true")
     args = parser.parse_args()
     published = published_snapshot()
-    new = None if args.static_only else snapshot(download(), clock())
+    new = None
+    if not args.static_only:
+        try:
+            data = download()
+        except BkgDownloadUnavailable as exc:
+            print(f"::notice::BKG NAV unavailable ({exc}); skipping publication", flush=True)
+            return
+        new = snapshot(data, clock())
     digest = stage(args.source, args.out, published, new)
     if digest:
         with args.github_output.open("a", encoding="utf-8") as output:

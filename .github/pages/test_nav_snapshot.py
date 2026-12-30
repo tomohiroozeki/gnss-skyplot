@@ -52,7 +52,7 @@ class Download(unittest.TestCase):
                 self.sleep.assert_not_called()
 
     def test_no_publish_on_failure(self):
-        for results, error in (([RemoteDisconnected()] * 3, RemoteDisconnected),
+        for results, error in (([HTTPError(nav.URL, 401, "", {}, None)], HTTPError),
                                ([response(url="https://example.org")], ValueError),
                                ([response(length=4)], ValueError),
                                ([response(b"x" * (nav.LIMIT + 1))], ValueError),
@@ -72,6 +72,49 @@ class Download(unittest.TestCase):
                 self.assertEqual(self.sleep.call_count, len(results) - 1)
                 self.assertFalse(out.exists())
                 self.assertFalse(digest.exists())
+
+    def test_build_skips_after_transient_failures(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        for error in (URLError(TimeoutError()), ConnectionResetError(), RemoteDisconnected(),
+                      HTTPError(nav.URL, 503, "", {}, None)):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "site"
+                digest = Path(folder) / "output"
+                self.open.reset_mock()
+                self.open.side_effect = [error] * 3
+                log = StringIO()
+                with patch.object(build, "published_snapshot", return_value=b"{}"), patch(
+                    "sys.argv", ["build", "--source", "..", "--out", str(out),
+                                 "--github-output", str(digest)]
+                ), redirect_stdout(log):
+                    build.main()
+                self.assertEqual(self.open.call_count, 3)
+                self.assertIn("::notice::BKG NAV unavailable", log.getvalue())
+                self.assertFalse(out.exists())
+                self.assertFalse(digest.exists())
+
+    def test_build_stages_new_snapshot(self):
+        source = Path(__file__).resolve().parents[2]
+        published = (source / "latest.json").read_bytes()
+        new = json.loads(published)
+        current = json.loads(published)
+        current["generation"] -= 1
+        current["fetched"] -= 1
+        current["expires"] -= 1
+        self.open.return_value = response()
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "site"
+            digest = Path(folder) / "output"
+            with patch.object(build, "published_snapshot", return_value=nav.encode(current)), patch(
+                "sys.argv", ["build", "--source", str(source), "--out", str(out),
+                             "--github-output", str(digest)]
+            ), patch.object(build, "snapshot", return_value=new) as snapshot:
+                build.main()
+            snapshot.assert_called_once()
+            self.assertEqual((out / "latest.json").read_bytes(), nav.public_bytes(new))
+            self.assertRegex(digest.read_text(), r"^sha256=[0-9a-f]{64}\n$")
 
     def test_public_validation(self):
         published = (Path(__file__).resolve().parents[2] / "latest.json").read_bytes()
