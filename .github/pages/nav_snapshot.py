@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections import defaultdict
 
@@ -80,6 +81,33 @@ def clock():
 
 
 def download():
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        print(f"BKG NAV attempt {attempt}/{attempts}", flush=True)
+        try:
+            return _download_once()
+        except OSError as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+                # Do not retry rate limits or override a server-requested delay.
+                if (exc.url != URL or exc.code not in (500, 502, 503, 504)
+                        or (exc.headers and exc.headers.get("Retry-After") is not None)):
+                    raise
+                reason = f"HTTP {exc.code}"
+            else:
+                cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+                # RemoteDisconnected is a subclass of ConnectionResetError.
+                if not isinstance(cause, (TimeoutError, ConnectionResetError)):
+                    raise
+                reason = type(cause).__name__
+            if attempt == attempts:
+                raise
+            delay = 2 ** attempt
+            print(f"BKG NAV {reason}, retrying in {delay}s", flush=True)
+            time.sleep(delay)
+
+
+def _download_once():
     with urllib.request.urlopen(URL, timeout=25) as response:
         data = response.read(LIMIT + 1)
         if (response.status != 200 or response.url != URL or len(data) > LIMIT
